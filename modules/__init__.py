@@ -59,3 +59,13 @@ async def on_startup(bot: Bot) -> None:
     _tasks.append(asyncio.create_task(shop.payments_loop(bot)))
     _tasks.append(asyncio.create_task(widget.loop(bot)))
     await homewidget.start_server()
+
+
+async def on_shutdown() -> None:
+    for task in _tasks:
+        task.cancel()
+    try:
+        await homewidget.stop_server()
+    finally:
+        await asyncio.gather(*_tasks, return_exceptions=True)
+        _tasks.clear()

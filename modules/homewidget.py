@@ -146,7 +146,11 @@ async def handle_root(request: web.Request) -> web.Response:
     return web.Response(text="schedule bot widget server: ok")
 
 
+_runner: web.AppRunner | None = None
+
+
 async def start_server() -> None:
+    global _runner
     if not WEB_PORT:
         log.info("📲 Виджет на экран выключен: не задан WEB_PORT / SERVER_PORT")
         return
@@ -154,13 +158,21 @@ async def start_server() -> None:
     app.router.add_get("/", handle_root)
     app.router.add_get("/w/{token}.png", handle_png)
     app.router.add_get("/w/{token}.json", handle_json)
-    runner = web.AppRunner(app, access_log=None)
-    await runner.setup()
+    _runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
+    await _runner.setup()
     try:
-        await web.TCPSite(runner, "0.0.0.0", WEB_PORT).start()
+        await web.TCPSite(_runner, "0.0.0.0", WEB_PORT).start()
         log.info("📲 Веб-сервер виджетов: порт %s, адрес %s", WEB_PORT, PUBLIC_URL or "(PUBLIC_URL не задан)")
     except OSError as e:
         log.warning("📲 Веб-сервер виджетов не запустился: %s", e)
+        await stop_server()
+
+
+async def stop_server() -> None:
+    global _runner
+    if _runner is not None:
+        await _runner.cleanup()
+        _runner = None
 
 
 def _url(token: str, size: str = "m") -> str:
