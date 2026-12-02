@@ -15,6 +15,7 @@ COMMANDS = [
     BotCommand(command="widget", description="📱 Виджет дня в чате"),
     BotCommand(command="homewidget", description="📲 Виджет на экран телефона"),
     BotCommand(command="feedback", description="Сообщить об ошибке / идея"),
+    BotCommand(command="paysupport", description="Помощь с оплатой и возвратами"),
     BotCommand(command="help", description="Как пользоваться"),
 ]
 

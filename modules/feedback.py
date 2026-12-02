@@ -50,6 +50,19 @@ async def cmd_feedback(m: Message, state: FSMContext):
     await _start(m, state)
 
 
+@router.message(Command("paysupport"))
+async def cmd_paysupport(m: Message, state: FSMContext):
+    if m.chat.type != "private":
+        await m.answer("Напиши /paysupport в личном чате с ботом.")
+        return
+    await state.set_state(FeedbackState.text)
+    await m.answer(
+        "Опиши, что случилось с оплатой или возвратом. Укажи примерное время и сумму. "
+        "Данные карты, пароли и коды из СМС отправлять нельзя.",
+        reply_markup=CANCEL,
+    )
+
+
 @router.callback_query(F.data == "fb:new")
 async def cb_feedback(c: CallbackQuery, state: FSMContext):
     await _start(c.message, state)
