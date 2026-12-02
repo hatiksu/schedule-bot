@@ -41,5 +41,3 @@ Telegram-бот, который знает расписание ВГЭК: заб
 | День | Неделя | Виджеты |
 |---|---|---|
 | ![](docs/screenshots/day-classic.png) | ![](docs/screenshots/week.png) | ![](docs/screenshots/widget-m.png) ![](docs/screenshots/widget-s.png) |
-
-> Картинки — демо на выдуманных данных (`python -m scripts.render_demo`).
