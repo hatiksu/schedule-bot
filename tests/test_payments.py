@@ -1,6 +1,8 @@
 import asyncio
 import json
 import sqlite3
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -11,6 +13,30 @@ from utils.db import DB
 from utils.premium import (DONATE_MIN, PLANS, RUB, RUB_PLANS, RUB_THEMES, STARS, THEMES, price, price_label,
                            product_title)
 from utils.yookassa import YooKassa, YooKassaError, payment_body, receipt_for
+
+
+def test_ruble_demo_works_without_payment_or_purchase(monkeypatch):
+    create_payment = AsyncMock(side_effect=AssertionError("demo must not charge"))
+    fulfill = AsyncMock(side_effect=AssertionError("demo must not grant a purchase"))
+    monkeypatch.setattr(shop, "yookassa", SimpleNamespace(enabled=False, create_payment=create_payment))
+    monkeypatch.setattr(shop, "fulfill", fulfill)
+
+    async def scenario():
+        edit = AsyncMock()
+        callback = SimpleNamespace(message=SimpleNamespace(edit_text=edit), answer=AsyncMock())
+        await shop.cb_rub_demo(callback)
+        first = edit.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
+        assert f"{RUB_PLANS['month']} ₽" in first.text
+        callback.data = first.callback_data
+        await shop.cb_rub_demo_payment(callback)
+        confirm = edit.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
+        callback.data = confirm.callback_data
+        await shop.cb_rub_demo_payment(callback)
+        assert "Деньги не списаны" in edit.call_args.args[0]
+
+    asyncio.run(scenario())
+    create_payment.assert_not_awaited()
+    fulfill.assert_not_awaited()
 
 
 def test_every_paid_product_has_both_prices():

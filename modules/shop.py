@@ -24,6 +24,7 @@ from utils.yookassa import YooKassa, YooKassaError, receipt_for
 router = Router(name="premium")
 yookassa = YooKassa(YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY)
 PENDING_TTL_HOURS = 24
+DEMO_PRODUCTS = ("plan:month", "plan:year", "plan:forever", "theme:neon", "gift:month", "donate:1")
 
 
 class PromoState(StatesGroup):
@@ -70,6 +71,7 @@ async def menu_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         [btn("🎨 Темы по отдельности", "ap:themes"), btn("🎁 Подарить другу", "gf:menu")],
         [btn("🤝 Получить бесплатно", "ref:menu")],
         [btn("🎟 Промокод", "pm:promo"), btn("💝 Поддержать", "pm:donate")],
+        [btn("Демо оплаты в рублях", "pm:rubdemo")],
         [btn("◀️ К настройкам", "st:home")],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
@@ -90,6 +92,44 @@ async def cb_menu(c: CallbackQuery, state: FSMContext):
         await c.message.edit_text(text, reply_markup=kb)
     except TelegramAPIError:
         await c.message.answer(text, reply_markup=kb)
+    await c.answer()
+
+
+@router.callback_query(F.data == "pm:rubdemo")
+async def cb_rub_demo(c: CallbackQuery):
+    rows = []
+    for product in DEMO_PRODUCTS:
+        title, _ = product_title(product)
+        amount = price(product, RUB)
+        rows.append([btn(f"{title} — {fmt_price(amount, RUB)}", f"pm:rubdemo:{product}")])
+    rows.append([btn("◀️ К Premium", "pm:menu")])
+    await c.message.edit_text(
+        "<b>Демо оплаты в рублях</b>\n\n"
+        "Выбери товар, чтобы посмотреть, как будет выглядеть оплата. Деньги не списываются.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+    await c.answer()
+
+
+@router.callback_query(F.data.startswith("pm:rubdemo:"))
+async def cb_rub_demo_payment(c: CallbackQuery):
+    product = c.data.removeprefix("pm:rubdemo:")
+    if product in DEMO_PRODUCTS:
+        title, _ = product_title(product)
+        amount = price(product, RUB)
+        await c.message.edit_text(
+            f"<b>Демо: {title} — {fmt_price(amount, RUB)}</b>\n\n"
+            "Это имитация оплаты. Данные карты не нужны.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [btn("Имитировать успешную оплату", "pm:rubdemo:done")],
+                [btn("Отменить", "pm:rubdemo")],
+            ]),
+        )
+    elif product == "done":
+        await c.message.edit_text(
+            "<b>Демо завершено</b>\n\nДеньги не списаны. Покупка не выдана.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn("◀️ К списку товаров", "pm:rubdemo")]]),
+        )
     await c.answer()
 
 
