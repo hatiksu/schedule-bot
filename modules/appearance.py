@@ -14,7 +14,7 @@ from PIL import Image
 
 from config import DATA_DIR
 
-from modules.shop import rub_enabled, send_invoice
+from modules.shop import send_invoice
 from utils import image
 from utils.core import btn, db, now, runtime
 from utils.formatting import study_day
@@ -146,7 +146,7 @@ async def cb_themes(c: CallbackQuery):
         elif is_premium(user):
             tag = "Premium"
         else:
-            tag = price_label(f"theme:{tid}", rub_enabled())
+            tag = price_label(f"theme:{tid}", True)
         rows.append([btn(f"{emoji} {name} · {tag}", f"ap:th:{tid}")])
     rows.append(BACK)
     await show(c, "🖼 <b>Тема картинки-расписания</b>\n<blockquote>Нажми на тему — покажу превью "
@@ -169,7 +169,7 @@ async def cb_theme(c: CallbackQuery):
     if can_use_theme(user, tid, owned):
         rows = [[btn("✅ Включить эту тему", f"ap:set:{tid}")]]
     else:
-        rows = [[btn(f"⭐ Купить навсегда — {price_label(f'theme:{tid}', rub_enabled())}", f"ap:buy:{tid}")],
+        rows = [[btn(f"⭐ Купить навсегда — {price_label(f'theme:{tid}', True)}", f"ap:buy:{tid}")],
                 [btn("⭐ Все темы в Premium", "pm:menu")]]
     rows.append([btn("◀️ К темам", "ap:themes")])
     await c.message.answer_photo(BufferedInputFile(png, f"{tid}.png"), caption=f"{emoji} <b>{name}</b>",

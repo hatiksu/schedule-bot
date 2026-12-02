@@ -15,28 +15,27 @@ from utils.premium import (DONATE_MIN, PLANS, RUB, RUB_PLANS, RUB_THEMES, STARS,
 from utils.yookassa import YooKassa, YooKassaError, payment_body, receipt_for
 
 
-def test_ruble_demo_works_without_payment_or_purchase(monkeypatch):
-    create_payment = AsyncMock(side_effect=AssertionError("demo must not charge"))
-    fulfill = AsyncMock(side_effect=AssertionError("demo must not grant a purchase"))
-    monkeypatch.setattr(shop, "yookassa", SimpleNamespace(enabled=False, create_payment=create_payment))
-    monkeypatch.setattr(shop, "fulfill", fulfill)
+def test_ruble_checkout_shows_placeholder_even_with_credentials(monkeypatch):
+    create_payment = AsyncMock(side_effect=AssertionError("placeholder must not charge"))
+    monkeypatch.setattr(shop, "yookassa", SimpleNamespace(enabled=True, create_payment=create_payment))
+    monkeypatch.setattr(shop, "YOOKASSA_PLACEHOLDER", True)
+    monkeypatch.setattr(shop, "YOOKASSA_RECEIPT", True)
+    message = SimpleNamespace(answer=AsyncMock(), answer_invoice=AsyncMock())
 
     async def scenario():
-        edit = AsyncMock()
-        callback = SimpleNamespace(message=SimpleNamespace(edit_text=edit), answer=AsyncMock())
-        await shop.cb_rub_demo(callback)
-        first = edit.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
-        assert f"{RUB_PLANS['month']} ₽" in first.text
-        callback.data = first.callback_data
-        await shop.cb_rub_demo_payment(callback)
-        confirm = edit.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
-        callback.data = confirm.callback_data
-        await shop.cb_rub_demo_payment(callback)
-        assert "Деньги не списаны" in edit.call_args.args[0]
+        await shop.send_invoice(message, "plan:month")
+        rub_button = message.answer.call_args.kwargs["reply_markup"].inline_keyboard[-1][0]
+        callback = SimpleNamespace(
+            data=rub_button.callback_data, message=message, from_user=SimpleNamespace(id=77), answer=AsyncMock(),
+        )
+        await shop.cb_pay(callback, AsyncMock())
+        assert str(RUB_PLANS["month"]) in message.answer.call_args.args[0]
+        assert "Деньги не списаны" in message.answer.call_args.args[0]
+        assert "reply_markup" not in message.answer.call_args.kwargs
 
     asyncio.run(scenario())
     create_payment.assert_not_awaited()
-    fulfill.assert_not_awaited()
+    message.answer_invoice.assert_not_awaited()
 
 
 def test_every_paid_product_has_both_prices():
@@ -240,6 +239,7 @@ def test_start_rub_payment_creates_link(db: DB, monkeypatch):
 
     monkeypatch.setattr(shop, "yookassa", YooKassa("1", "s", transport=httpx.MockTransport(handler)))
     monkeypatch.setattr(shop, "YOOKASSA_RECEIPT", False)
+    monkeypatch.setattr(shop, "YOOKASSA_PLACEHOLDER", False)
     msg = FakeMessage(chat_id=77)
     asyncio.run(shop.send_invoice(msg, "donate:1", RUB, uid=77))
     pending = asyncio.run(db.get_pending("pay-9"))

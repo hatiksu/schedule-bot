@@ -29,8 +29,7 @@ async def cb_menu(c: CallbackQuery):
             who = f"✅ получил {escape(g['full_name'] or 'друг')}" if g["redeemed_by"] else "⏳ ещё не открыт"
             lines.append(f"{PLANS[g['plan']][0]} · {who}")
         mine = "\n\n<b>Твои подарки</b>\n<blockquote>" + "\n".join(lines) + "</blockquote>"
-    from modules.shop import rub_enabled
-    rows = [[btn(f"🎁 {PLANS[p][0].split(' ', 1)[1]} — {price_label(f'gift:{p}', rub_enabled())}", f"gf:buy:{p}")]
+    rows = [[btn(f"🎁 {PLANS[p][0].split(' ', 1)[1]} — {price_label(f'gift:{p}', True)}", f"gf:buy:{p}")]
             for p in PLANS]
     rows.append([btn("◀️ К Premium", "pm:menu")])
     await show(c, "🎁 <b>Подарить Premium</b>\n<blockquote>После оплаты пришлю ссылку-подарок — "

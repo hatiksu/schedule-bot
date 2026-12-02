@@ -14,7 +14,8 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message,
                            PreCheckoutQuery)
 
-from config import ADMIN_IDS, YOOKASSA_RECEIPT, YOOKASSA_SECRET_KEY, YOOKASSA_SHOP_ID, YOOKASSA_VAT_CODE
+from config import (ADMIN_IDS, YOOKASSA_PLACEHOLDER, YOOKASSA_RECEIPT, YOOKASSA_SECRET_KEY, YOOKASSA_SHOP_ID,
+                    YOOKASSA_VAT_CODE)
 from utils.core import ALL_BUTTONS, btn, db, log, now, runtime
 from utils.premium import (DONATE_MIN, DONATES, FEATURES, FOREVER, PLANS, RUB, RUB_DONATES, STARS, THEMES,
                            TRIAL_DAYS, fmt_price, is_forever, is_premium, price, price_label, product_title,
@@ -24,7 +25,6 @@ from utils.yookassa import YooKassa, YooKassaError, receipt_for
 router = Router(name="premium")
 yookassa = YooKassa(YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY)
 PENDING_TTL_HOURS = 24
-DEMO_PRODUCTS = ("plan:month", "plan:year", "plan:forever", "theme:neon", "gift:month", "donate:1")
 
 
 class PromoState(StatesGroup):
@@ -35,8 +35,8 @@ def price_of(product: str) -> int | None:
     return price(product, STARS)
 
 
-def rub_enabled() -> bool:
-    return yookassa.enabled
+def rub_payment_live() -> bool:
+    return yookassa.enabled and not YOOKASSA_PLACEHOLDER
 
 
 def _until_human(until: str) -> str:
@@ -61,17 +61,15 @@ async def menu_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         month, year = PLANS["month"], PLANS["year"]
         save = round(100 - year[1] / (month[1] * 12) * 100)
         verb = "Продлить" if active else "Купить"
-        rub = rub_enabled()
         rows += [
-            [btn(f"{verb} на месяц — {price_label('plan:month', rub)}", "pm:buy:month")],
-            [btn(f"{verb} на год — {price_label('plan:year', rub)} (−{save}%)", "pm:buy:year")],
-            [btn(f"👑 Навсегда — {price_label('plan:forever', rub)}", "pm:buy:forever")],
+            [btn(f"{verb} на месяц — {price_label('plan:month', True)}", "pm:buy:month")],
+            [btn(f"{verb} на год — {price_label('plan:year', True)} (−{save}%)", "pm:buy:year")],
+            [btn(f"👑 Навсегда — {price_label('plan:forever', True)}", "pm:buy:forever")],
         ]
     rows += [
         [btn("🎨 Темы по отдельности", "ap:themes"), btn("🎁 Подарить другу", "gf:menu")],
         [btn("🤝 Получить бесплатно", "ref:menu")],
         [btn("🎟 Промокод", "pm:promo"), btn("💝 Поддержать", "pm:donate")],
-        [btn("Демо оплаты в рублях", "pm:rubdemo")],
         [btn("◀️ К настройкам", "st:home")],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
@@ -85,6 +83,7 @@ async def cmd_premium(m: Message, state: FSMContext):
 
 
 @router.callback_query(F.data == "pm:menu")
+@router.callback_query(F.data.startswith("pm:rubdemo"))
 async def cb_menu(c: CallbackQuery, state: FSMContext):
     await state.clear()
     text, kb = await menu_view(c.from_user.id)
@@ -92,44 +91,6 @@ async def cb_menu(c: CallbackQuery, state: FSMContext):
         await c.message.edit_text(text, reply_markup=kb)
     except TelegramAPIError:
         await c.message.answer(text, reply_markup=kb)
-    await c.answer()
-
-
-@router.callback_query(F.data == "pm:rubdemo")
-async def cb_rub_demo(c: CallbackQuery):
-    rows = []
-    for product in DEMO_PRODUCTS:
-        title, _ = product_title(product)
-        amount = price(product, RUB)
-        rows.append([btn(f"{title} — {fmt_price(amount, RUB)}", f"pm:rubdemo:{product}")])
-    rows.append([btn("◀️ К Premium", "pm:menu")])
-    await c.message.edit_text(
-        "<b>Демо оплаты в рублях</b>\n\n"
-        "Выбери товар, чтобы посмотреть, как будет выглядеть оплата. Деньги не списываются.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-    )
-    await c.answer()
-
-
-@router.callback_query(F.data.startswith("pm:rubdemo:"))
-async def cb_rub_demo_payment(c: CallbackQuery):
-    product = c.data.removeprefix("pm:rubdemo:")
-    if product in DEMO_PRODUCTS:
-        title, _ = product_title(product)
-        amount = price(product, RUB)
-        await c.message.edit_text(
-            f"<b>Демо: {title} — {fmt_price(amount, RUB)}</b>\n\n"
-            "Это имитация оплаты. Данные карты не нужны.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [btn("Имитировать успешную оплату", "pm:rubdemo:done")],
-                [btn("Отменить", "pm:rubdemo")],
-            ]),
-        )
-    elif product == "done":
-        await c.message.edit_text(
-            "<b>Демо завершено</b>\n\nДеньги не списаны. Покупка не выдана.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn("◀️ К списку товаров", "pm:rubdemo")]]),
-        )
     await c.answer()
 
 
@@ -159,7 +120,7 @@ def _after_kb() -> InlineKeyboardMarkup:
 
 async def send_invoice(message: Message, product: str, currency: str | None = None, uid: int | None = None) -> None:
     if currency is None:
-        if rub_enabled() and price(product, RUB):
+        if price(product, RUB):
             await ask_method(message, product)
             return
         currency = STARS
@@ -168,7 +129,14 @@ async def send_invoice(message: Message, product: str, currency: str | None = No
         await message.answer("Этот товар сейчас нельзя купить таким способом 🙏")
         return
     if currency == RUB:
-        await start_rub_payment(message, uid or message.chat.id, product, amount)
+        if rub_payment_live():
+            await start_rub_payment(message, uid or message.chat.id, product, amount)
+        else:
+            title, _ = product_title(product)
+            await message.answer(
+                f"💳 <b>{title} — {fmt_price(amount, RUB)}</b>\n\n"
+                "Оплата в рублях пока подключается. Деньги не списаны."
+            )
         return
     title, description = product_title(product)
     try:
@@ -196,10 +164,7 @@ async def cb_pay(c: CallbackQuery, state: FSMContext):
         await check_rub_payment(c, rest)
         return
     currency = RUB if method == "rub" else STARS
-    if currency == RUB and not rub_enabled():
-        await c.answer("Оплата картой сейчас недоступна — можно звёздами ⭐", show_alert=True)
-        return
-    if currency == RUB and YOOKASSA_RECEIPT and not await receipt_email(c.from_user.id):
+    if currency == RUB and rub_payment_live() and YOOKASSA_RECEIPT and not await receipt_email(c.from_user.id):
         await ask_email(c, state, rest)
         return
     await send_invoice(c.message, rest, currency, uid=c.from_user.id)
@@ -301,7 +266,7 @@ async def check_rub_payment(c: CallbackQuery, payment_id: str) -> None:
 
 
 async def payments_loop(bot: Bot) -> None:
-    if not rub_enabled():
+    if not yookassa.enabled:
         return
     while True:
         try:
@@ -334,12 +299,11 @@ async def cb_buy(c: CallbackQuery):
 async def cb_donate(c: CallbackQuery, state: FSMContext):
     await state.clear()
     rows = [[btn(f"{n} ⭐", f"pm:don:{n}") for n in DONATES[:3]], [btn(f"{n} ⭐", f"pm:don:{n}") for n in DONATES[3:]]]
-    if rub_enabled():
-        rows.append([btn(f"💳 {n} ₽", f"pm:donr:{n}") for n in RUB_DONATES[:3]])
-        rows.append([btn(f"💳 {n} ₽", f"pm:donr:{n}") for n in RUB_DONATES[3:]])
+    rows.append([btn(f"💳 {n} ₽", f"pm:donr:{n}") for n in RUB_DONATES[:3]])
+    rows.append([btn(f"💳 {n} ₽", f"pm:donr:{n}") for n in RUB_DONATES[3:]])
     rows.append([btn("✍️ Своя сумма", "pm:donc")])
     rows.append([btn("◀️ Назад", "pm:menu")])
-    rub = " или от 1 ₽ картой" if rub_enabled() else ""
+    rub = " или от 1 ₽" if rub_payment_live() else " или от 1 ₽ (скоро)"
     await c.message.edit_text(
         "💝 <b>Поддержать бота</b>\n<blockquote>Бот бесплатный и работает на энтузиазме. "
         "Любая сумма помогает оплачивать сервер и добавлять новое. Спасибо! 🙏</blockquote>\n"
@@ -355,7 +319,7 @@ class DonateState(StatesGroup):
 @router.callback_query(F.data == "pm:donc")
 async def cb_donate_custom(c: CallbackQuery, state: FSMContext):
     await state.set_state(DonateState.amount)
-    hint = "например <code>7</code> — звёзды, <code>150 р</code> — рубли" if rub_enabled() else "например <code>7</code>"
+    hint = "например <code>7</code> — звёзды, <code>150 р</code> — рубли"
     await c.message.edit_text(f"✍️ Напиши сумму сообщением — любую, от 1 ({hint})",
                               reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn("◀️ Назад", "pm:donate")]]))
     await c.answer()
@@ -374,9 +338,9 @@ def parse_donation(text: str, rub_allowed: bool) -> tuple[int, str] | None:
 
 @router.message(DonateState.amount, F.text, ~F.text.in_(ALL_BUTTONS))
 async def got_donation(m: Message, state: FSMContext):
-    parsed = parse_donation(m.text, rub_enabled())
+    parsed = parse_donation(m.text, True)
     if not parsed:
-        await m.answer("Нужно целое число от 1 🙂" + (" Для рублей добавь «р»: <code>150 р</code>" if rub_enabled() else ""))
+        await m.answer("Нужно целое число от 1 🙂" " Для рублей добавь «р»: <code>150 р</code>")
         return
     await state.clear()
     amount, currency = parsed
@@ -392,7 +356,7 @@ async def cb_donate_pay(c: CallbackQuery):
 @router.callback_query(F.data.startswith("pm:donr:"))
 async def cb_donate_rub(c: CallbackQuery, state: FSMContext):
     product = f"donate:{c.data.split(':')[2]}"
-    if YOOKASSA_RECEIPT and not await receipt_email(c.from_user.id):
+    if rub_payment_live() and YOOKASSA_RECEIPT and not await receipt_email(c.from_user.id):
         await ask_email(c, state, product)
         return
     await send_invoice(c.message, product, RUB, uid=c.from_user.id)
