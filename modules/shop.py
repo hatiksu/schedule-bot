@@ -14,7 +14,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message,
                            PreCheckoutQuery)
 
-from config import (ADMIN_IDS, YOOKASSA_PLACEHOLDER, YOOKASSA_RECEIPT, YOOKASSA_SECRET_KEY, YOOKASSA_SHOP_ID,
+from config import (ADMIN_IDS, YOOKASSA_RECEIPT, YOOKASSA_SECRET_KEY, YOOKASSA_SHOP_ID,
                     YOOKASSA_VAT_CODE)
 from utils.core import ALL_BUTTONS, btn, db, log, now, runtime
 from utils.premium import (DONATE_MIN, DONATES, FEATURES, FOREVER, PLANS, RUB, RUB_DONATES, STARS, THEMES,
@@ -36,7 +36,7 @@ def price_of(product: str) -> int | None:
 
 
 def rub_payment_live() -> bool:
-    return yookassa.enabled and not YOOKASSA_PLACEHOLDER
+    return yookassa.enabled
 
 
 def _until_human(until: str) -> str:

@@ -15,10 +15,9 @@ from utils.premium import (DONATE_MIN, PLANS, RUB, RUB_PLANS, RUB_THEMES, STARS,
 from utils.yookassa import YooKassa, YooKassaError, payment_body, receipt_for
 
 
-def test_ruble_checkout_shows_placeholder_even_with_credentials(monkeypatch):
+def test_ruble_checkout_shows_placeholder_without_credentials(monkeypatch):
     create_payment = AsyncMock(side_effect=AssertionError("placeholder must not charge"))
-    monkeypatch.setattr(shop, "yookassa", SimpleNamespace(enabled=True, create_payment=create_payment))
-    monkeypatch.setattr(shop, "YOOKASSA_PLACEHOLDER", True)
+    monkeypatch.setattr(shop, "yookassa", SimpleNamespace(enabled=False, create_payment=create_payment))
     monkeypatch.setattr(shop, "YOOKASSA_RECEIPT", True)
     message = SimpleNamespace(answer=AsyncMock(), answer_invoice=AsyncMock())
 
@@ -239,7 +238,6 @@ def test_start_rub_payment_creates_link(db: DB, monkeypatch):
 
     monkeypatch.setattr(shop, "yookassa", YooKassa("1", "s", transport=httpx.MockTransport(handler)))
     monkeypatch.setattr(shop, "YOOKASSA_RECEIPT", False)
-    monkeypatch.setattr(shop, "YOOKASSA_PLACEHOLDER", False)
     msg = FakeMessage(chat_id=77)
     asyncio.run(shop.send_invoice(msg, "donate:1", RUB, uid=77))
     pending = asyncio.run(db.get_pending("pay-9"))

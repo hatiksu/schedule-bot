@@ -22,7 +22,6 @@ REF_BONUS_DAYS = int(os.getenv("REF_BONUS_DAYS", "7"))
 
 YOOKASSA_SHOP_ID = os.getenv("YOOKASSA_SHOP_ID", "").strip()
 YOOKASSA_SECRET_KEY = os.getenv("YOOKASSA_SECRET_KEY", "").strip()
-YOOKASSA_PLACEHOLDER = os.getenv("YOOKASSA_PLACEHOLDER", "1") != "0"
 YOOKASSA_RECEIPT = os.getenv("YOOKASSA_RECEIPT", "0") == "1"
 YOOKASSA_VAT_CODE = int(os.getenv("YOOKASSA_VAT_CODE", "1"))
 
